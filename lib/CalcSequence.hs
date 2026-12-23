@@ -1,5 +1,6 @@
 module CalcSequence (CalcSequence (..), allExprs, calc, PrettyRational (..)) where
 
+import Data.Containers.ListUtils (nubOrd)
 import Data.Ratio (denominator, numerator)
 
 data Op = Add | Sub | Mul | Div deriving (Bounded, Eq, Ord, Enum)
@@ -14,6 +15,7 @@ instance Show Op where
 data CalcSequence a
   = Val a
   | Binary (CalcSequence a) Op (CalcSequence a)
+  deriving (Eq, Ord)
 
 instance (Show a) => Show (CalcSequence a) where
   show s = case s of
@@ -49,20 +51,19 @@ allExprsFrom2 a b = do
   op <- [minBound .. maxBound]
   if comm op then [Binary a op b] else [Binary a op b, Binary b op a]
 
-allExprs :: (Fractional a, Eq a) => [a] -> [CalcSequence a]
+allExprs :: (Fractional a, Eq a, Ord a) => [a] -> [CalcSequence a]
 allExprs xs = case xs of
   [] -> []
   [x] -> [Val x]
   _ -> do
-    x <- xs
+    x <- nubOrd xs
     let remaining = remove x xs
     y <- allExprs remaining
     allExprsFrom2 (Val x) y
    where
-    remove _ [] = []
-    remove x (y : ys)
-      | x == y = ys
-      | otherwise = y : remove x ys
+    remove x l = case l of
+      [] -> []
+      y : ys -> if x == y then ys else y : remove x ys
 
 newtype PrettyRational = PrettyRational {getRational :: Rational} deriving (Eq, Ord, Num, Fractional, Read)
 
