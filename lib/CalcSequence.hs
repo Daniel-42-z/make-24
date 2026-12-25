@@ -1,42 +1,38 @@
-module CalcSequence (CalcSequence (..), allExprs, calc, PrettyRational (..)) where
+module CalcSequence (CalcSequence (..), allExprs, display, calc, PrettyRational (..), Op (..), DisplayOrder (..)) where
 
 import Data.Containers.ListUtils (nubOrd)
+import Data.Function (on)
 import Data.Ratio (denominator, numerator)
 
-data Op = Add | Sub | Mul | Div deriving (Bounded, Eq, Ord, Enum)
+data Op a = Op
+  { func :: a -> a -> Maybe a
+  , commutative :: Bool
+  , symbol :: String
+  }
 
-instance Show Op where
-  show f = case f of
-    Add -> "+"
-    Sub -> "-"
-    Mul -> "×"
-    Div -> "/"
+instance Show (Op a) where
+  show = symbol
+
+instance Eq (Op a) where
+  (==) = (==) `on` symbol
+
+instance Ord (Op a) where
+  compare = compare `on` symbol
 
 data CalcSequence a
   = Val a
-  | Binary (CalcSequence a) Op (CalcSequence a)
+  | Binary (CalcSequence a) (Op a) (CalcSequence a)
   deriving (Eq, Ord)
 
-instance (Show a) => Show (CalcSequence a) where
-  show s = case s of
-    Val x -> show x
-    Binary x f y -> '(' : show x ++ ' ' : show f ++ ' ' : show y ++ ")"
+data DisplayOrder = Prefix | Infix | Suffix deriving (Eq, Read)
 
-liftPure :: (a -> a -> a) -> (a -> a -> Maybe a)
-liftPure f x y = Just $ f x y
-
-eval :: (Fractional a, Eq a) => Op -> (a -> a -> Maybe a)
-eval f = case f of
-  Add -> liftPure (+)
-  Sub -> liftPure (-)
-  Mul -> liftPure (*)
-  Div -> \x y -> if y == 0 then Nothing else Just $ x / y
-
-comm :: Op -> Bool
-comm f = case f of
-  Add -> True
-  Mul -> True
-  _ -> False
+display :: (Show a) => DisplayOrder -> CalcSequence a -> String
+display displayStyle s = case s of
+  Val x -> show x
+  Binary x f y -> case displayStyle of
+    Prefix -> unwords [show f, display Prefix x, display Prefix y]
+    Suffix -> unwords [display Suffix x, display Suffix y, show f]
+    Infix -> '(' : display Infix x ++ ' ' : show f ++ ' ' : display Infix y ++ ")"
 
 calc :: (Fractional a, Eq a) => CalcSequence a -> Maybe a
 calc s = case s of
@@ -44,22 +40,22 @@ calc s = case s of
   Binary x f y -> do
     xVal <- calc x
     yVal <- calc y
-    eval f xVal yVal
+    func f xVal yVal
 
-allExprsFrom2 :: (Fractional a) => CalcSequence a -> CalcSequence a -> [CalcSequence a]
-allExprsFrom2 a b = do
-  op <- [minBound .. maxBound]
-  if comm op then [Binary a op b] else [Binary a op b, Binary b op a]
+allExprsFrom2 :: (Fractional a) => [Op a] -> CalcSequence a -> CalcSequence a -> [CalcSequence a]
+allExprsFrom2 ops a b = do
+  op <- ops
+  if commutative op then [Binary a op b] else [Binary a op b, Binary b op a]
 
-allExprs :: (Fractional a, Eq a, Ord a) => [a] -> [CalcSequence a]
-allExprs xs = case xs of
+allExprs :: (Fractional a, Eq a, Ord a) => [Op a] -> [a] -> [CalcSequence a]
+allExprs ops xs = case xs of
   [] -> []
   [x] -> [Val x]
   _ -> do
     x <- nubOrd xs
     let remaining = remove x xs
-    y <- allExprs remaining
-    allExprsFrom2 (Val x) y
+    y <- allExprs ops remaining
+    allExprsFrom2 ops (Val x) y
    where
     remove x l = case l of
       [] -> []

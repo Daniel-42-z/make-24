@@ -70,7 +70,9 @@ library
     import:           ghc-options
 
     -- Modules exported by the library.
-    exposed-modules:  CalcSequence
+    exposed-modules:
+        CalcSequence
+        Operations
 
     -- Modules included in this library but not exported.
     -- other-modules:
